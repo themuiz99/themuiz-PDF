@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TheMuiZ เครื่องมือจัดการตัวอักษร & อ่านออกเสียง</title>
+    <link href="https://fonts.googleapis.com/css2?family=Pattaya&family=Sarabun:wght@300;400;500&display=swap" rel="stylesheet">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script id="voice-female" src="https://code.responsivevoice.org/responsivevoice.js?key=Negu9VLC"></script>
+
+    <style>
+        :root {
+            --bg-main: #121212;
+            --bg-card: #1e1e1e;
+            --bg-input: #2a2a2a;
+            --text-main: #e0e0e0;
+            --text-muted: #888888;
+            --accent: #bb86fc;
+            --accent-hover: #9965f4;
+            --btn-bg: #333333;
+            --btn-hover: #444444;
+            --border: #333333;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Sarabun', sans-serif; }
+        body { background-color: var(--bg-main); color: var(--text-main); height: 100dvh; display: flex; flex-direction: column; overflow: hidden; padding: 8px; }
+        .header { text-align: center; margin-bottom: 4px; flex-shrink: 0; }
+        .site-title { font-family: 'Pattaya', sans-serif; font-size: 24px; background: linear-gradient(45deg, var(--accent), #ff79c6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-shadow: 2px 2px 4px rgba(0,0,0,0.5); margin: 0; line-height: 1.1; }
+        .site-subtitle { font-size: 12px; color: var(--text-muted); }
+        .workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 6px; }
+        @media (min-width: 768px) { .workspace { flex-direction: row; } }
+        .text-section { display: flex; flex-direction: column; flex: 2; gap: 6px; min-height: 0; }
+        .box-container { display: flex; flex-direction: column; flex: 1; background: var(--bg-card); border-radius: 8px; padding: 6px; border: 1px solid var(--border); position: relative; min-height: 0; transition: transform 0.2s, width 0.2s, height 0.2s; }
+        
+        /* สไตล์ขยายเต็มหน้าจอ (Fullscreen Mode) โดยไม่รบกวน DOM Element */
+        .box-container.fullscreen-mode {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100vw !important;
+            height: 100dvh !important;
+            z-index: 9999 !important;
+            border-radius: 0 !important;
+            margin: 0 !important;
+            padding: 10px !important;
+            background: var(--bg-card) !important;
+            box-shadow: 0 0 25px rgba(0, 0, 0, 0.9);
+        }
+
+        /* ปรับส่วนหัวให้ปุ่มขยายเต็มพื้นที่จนชิดขอบขวาพอดี */
+        .box-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; font-size: 13px; flex-shrink: 0; gap: 4px; width: 100%; }
+        .box-header > span { flex-shrink: 0; }
+        .btn-group-small { display: flex; gap: 2px; flex: 1; min-width: 0; margin-left: 4px; }
+        .btn-group-small button { color: #fff; border: none; padding: 4px 1px; border-radius: 4px; font-size: 10px; cursor: pointer; transition: 0.2s; text-align: center; white-space: nowrap; }
+        
+        /* กำหนดสัดส่วนความกว้างตามความเหมาะสมของข้อความและสีสากลที่แตกต่างกันชัดเจน */
+        .btn-upload { background: #2563eb !important; flex: 1.25; }
+        .btn-save-result { background: #059669 !important; flex: 1.35; }
+        .btn-undo { background: #d97706 !important; flex: 0.8; }
+        .btn-redo { background: #7c3aed !important; flex: 0.8; }
+        .btn-expand { background: #A215D1 !important; flex: 1.1; }
+        .btn-danger { background: #dc2626 !important; flex: 0.8; }
+
+        .btn-success { background: #2e7d32 !important; color: #fff !important; border: 1px solid #1b5e20 !important; padding: 3px 6px !important; font-size: 10px !important; border-radius: 4px !important; white-space: nowrap; }
+        .textarea-wrapper { position: relative; flex: 1; display: flex; min-height: 0; }
+        
+        /* Backdrop สำหรับระบบไฮไลท์คำค้นหาทั้งในช่องกรอกข้อมูลและช่องแสดงผลลัพธ์ */
+        .highlight-backdrop {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            pointer-events: none;
+            overflow: hidden;
+            border-radius: 6px;
+            background: var(--bg-input);
+        }
+        .highlight-content {
+            width: 100%;
+            height: 100%;
+            padding: 6px;
+            font-size: 14px;
+            font-family: 'Sarabun', sans-serif;
+            line-height: 1.4;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            overflow-y: auto;
+            color: transparent;
+            box-sizing: border-box;
+            border: 1px solid transparent;
+            scrollbar-width: none;
+        }
+        .highlight-content::-webkit-scrollbar { display: none; }
+        mark.search-highlight {
+            background-color: rgba(209, 162, 21, 0.5); /* สี #D1A215 โปร่งแสง */
+            color: transparent;
+            border-radius: 2px;
+            padding: 0;
+            margin: 0;
+            transition: background-color 0.2s, box-shadow 0.2s;
+        }
+        mark.search-highlight.active-match {
+            background-color: rgba(209, 162, 21, 0.95); /* สีเข้มขึ้นสำหรับคำที่กำลังโฟกัสอยู่ */
+            box-shadow: 0 0 6px #D1A215;
+            outline: 1px solid #ffffff;
+        }
+
+        textarea { width: 100%; height: 100%; background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border); border-radius: 6px; padding: 6px; font-size: 14px; line-height: 1.4; resize: none; outline: none; overflow-y: auto; }
+        #input-text, #output-text { background: transparent !important; position: relative; z-index: 1; }
+        .char-count { position: absolute; bottom: 3px; right: 6px; font-size: 10px; color: #73D115; border: 1px solid rgba(255, 255, 255, 0.6); background: rgba(42, 42, 42, 0.85); padding: 1px 5px; border-radius: 4px; z-index: 2; font-weight: 500; }
+        
+        /* แถบส่วนลบเฉพาะตัว และ ค้นหาคำ แบ่งครึ่งกัน พร้อมแถบนำทางค้นหา */
+        .custom-remove-sec { display: flex; align-items: center; gap: 8px; background: var(--bg-card); padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border); flex-shrink: 0; font-size: 13px; }
+        .custom-remove-half { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+        .search-half { flex: 1.35; }
+        .remove-half { flex: 0.85; }
+        .custom-remove-half span { white-space: nowrap; }
+        .custom-remove-half input { flex: 1; min-width: 0; background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border); padding: 3px 6px; border-radius: 4px; outline: none; }
+        
+        /* ปุ่มและตัวนับสำหรับการค้นหาแบบเบราว์เซอร์ */
+        .search-nav-controls { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+        .search-nav-controls button { background: var(--btn-bg); color: var(--text-main); border: 1px solid var(--border); border-radius: 3px; padding: 1px 6px; font-size: 10px; cursor: pointer; transition: 0.2s; line-height: 1.2; }
+        .search-nav-controls button:hover { background: var(--btn-hover); color: var(--accent); }
+
+        .tools-section { background: var(--bg-card); border-radius: 8px; padding: 6px; border: 1px solid var(--border); overflow-y: auto; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+        .tools-title { font-size: 12px; color: var(--accent); text-align: center; margin-bottom: 2px; }
+        
+        .tts-status-bar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 4px 8px;
+            margin-bottom: 4px;
+            font-size: 11px;
+            color: var(--text-muted);
+            transition: all 0.2s;
+        }
+        .tts-status-bar.active {
+            border-color: var(--accent);
+            color: var(--text-main);
+            background: rgba(187, 134, 252, 0.05);
+        }
+
+        .section-divider {
+            height: 1px;
+            background-color: #ffffff;
+            opacity: 0.25;
+            margin: 4px 0;
+        }
+
+        .tools-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+        .tool-btn { color: #fff; border: 1px solid transparent; padding: 5px 2px; border-radius: 4px; font-size: 11px; cursor: pointer; transition: all 0.2s; text-align: center; }
+        .tool-btn:hover { filter: brightness(1.1); }
+        .btn-c1 { background: #b71c1c; } .btn-c2 { background: #c62828; } .btn-c3 { background: #d84315; } .btn-c4 { background: #ef6c00; }
+        .btn-c5 { background: #f9a825; } .btn-c6 { background: #9e9d24; } .btn-c7 { background: #558b2f; } .btn-c8 { background: #00695c; }
+        .btn-c9 { background: #00838f; } .btn-c10 { background: #0277bd; } .btn-c11 { background: #1565c0; } .btn-c12 { background: #283593; }
+        .btn-c13 { background: #4527a0; } .btn-c14 { background: #6a1b9a; } .btn-c15 { background: #ad1457; } .btn-c16 { background: #4e342e; }
+        .btn-c17 { background: #bf360c; } .btn-c18 { background: #7b1fa2; } .btn-c19 { background: #004d40; } .btn-c20 { background: #01579b; }
+        .btn-play { background: #7c3aed; } .btn-pause { background: #4b5563; } .btn-download-mp3 { background: #10b981; position: relative; overflow: hidden; }
+        
+        .footer { text-align: center; margin-top: 2px; font-size: 9px; color: var(--text-muted); }
+        #toast { visibility: hidden; min-width: 150px; background-color: #4caf50; color: #fff; text-align: center; border-radius: 8px; padding: 8px; position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); opacity: 0; transition: opacity 0.3s; font-size: 12px; z-index: 999; }
+        #toast.show { visibility: visible; opacity: 1; }
+        .save-document-section { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; justify-content: flex-end; }
+        .save-document-section select { background: var(--btn-bg); color: var(--text-main); border: 1px solid var(--border); border-radius: 4px; padding: 3px 4px; font-size: 10px; cursor: pointer; outline: none; }
+        .btn-save-document { background: #1565c0 !important; color: #fff !important; border: 1px solid #0d47a1 !important; padding: 3px 6px !important; border-radius: 4px !important; font-size: 10px !important; cursor: pointer; transition: 0.2s; white-space: nowrap; }
+        .btn-save-document:hover { background: #1976d2 !important; }
+        .btn-save-result-out { background: #059669 !important; color: #fff !important; border: 1px solid #047857 !important; padding: 3px 6px !important; border-radius: 4px !important; font-size: 10px !important; cursor: pointer; transition: 0.2s; white-space: nowrap; }
+        .btn-save-result-out:hover { background: #10b981 !important; }
+        .btn-expand-out { background: #A215D1 !important; color: #fff !important; border: 1px solid #7b1fa2 !important; padding: 3px 6px !important; border-radius: 4px !important; font-size: 10px !important; cursor: pointer; transition: 0.2s; white-space: nowrap; }
+        .btn-expand-out:hover { filter: brightness(1.1); }
+        .loader { width: 12px; height: 12px; border: 2px solid rgba(255,255,255,0.2); border-top-color: #bb86fc; border-radius: 50%; animation: spin 0.8s linear infinite; display: none; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+
+<body>
+    <!-- Audio สำหรับเล่นพื้นหลังแบบ Loop สั้นๆ เพื่อหลอกระบบไม่ให้แอปหลับ -->
+    <audio id="keepAliveAudio" src="data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA" loop playsinline webkit-playsinline style="display:none;"></audio>
+    <audio id="persistentAudio" preload="auto" playsinline webkit-playsinline></audio>
+
+    <div class="header">
+        <h1 class="site-title">TheMuiZ</h1>
+        <div class="site-subtitle">เครื่องมือจัดการตัวอักษร & อ่านออกเสียง</div>
+    </div>
+
+    <div class="workspace">
+        <div class="text-section">
+            <div id="input-container" class="box-container">
+                <div class="box-header">
+                    <span>ช่องกรอกข้อมูล</span>
+                    <div class="btn-group-small">
+                        <button onclick="document.getElementById('file-upload').click()" class="btn-upload">📂 อัปโหลด</button>
+                        <input type="file" id="file-upload" accept=".txt,.md,.csv,.html,.json,.xml" style="display: none;" onchange="handleFileUpload(event)">
+                        
+                        <button onmousedown="event.preventDefault()" onclick="toggleFullscreen('input-container', this)" class="btn-expand" title="ขยายเต็มหน้าจอ / ยุบ">⛶ ขยาย</button>
+                        <button onclick="undo()" class="btn-undo" title="ย้อนกลับ (พลิกหนังสือถอยหลัง)">⬅️ ย้อน</button>
+                        <button onclick="redo()" class="btn-redo" title="ไปข้างหน้า (พลิกหนังสือเดินหน้า)">➡️ หน้า</button>
+                        <button onclick="clearText()" class="btn-danger" title="ล้างข้อความทั้งหมด">🗑️ ล้าง</button>
+                    </div>
+                </div>
+                <div class="textarea-wrapper">
+                    <div class="highlight-backdrop">
+                        <div id="highlight-content" class="highlight-content"></div>
+                    </div>
+                    <textarea id="input-text"></textarea>
+                    <div id="input-count" class="char-count">0 อักษร</div>
+                </div>
+            </div>
+
+            <div class="custom-remove-sec">
+                <div class="custom-remove-half search-half">
+                    <span>ค้นหาคำ:</span>
+                    <input type="text" id="search-word-input" placeholder="พิมพ์คำที่ต้องการค้นหา...">
+                    <div class="search-nav-controls">
+                        <span id="search-count-display">0/0</span>
+                        <button id="search-prev-btn" title="คำก่อนหน้า (Shift+Enter)" type="button">▲</button>
+                        <button id="search-next-btn" title="คำถัดไป (Enter)" type="button">▼</button>
+                    </div>
+                </div>
+                <div class="custom-remove-half remove-half">
+                    <span>ลบเฉพาะตัว:</span>
+                    <input type="text" id="custom-remove-input" placeholder="a,b,ก (คั่นด้วย ,)">
+                </div>
+            </div>
+
+            <div id="output-container" class="box-container">
+                <div class="box-header">
+                    <span>ช่องแสดงผลลัพธ์</span>
+                    <div class="save-document-section">
+                        <button onclick="saveResult()" class="btn-save-result-out" title="บันทึกผลลัพธ์ไปที่ช่องกรอกข้อมูล">💾 บันทึกผล</button>
+                        <button onclick="copyOutput()" class="btn-success">คัดลอกข้อความ</button>
+                        <select id="document-format" title="เลือกรูปแบบไฟล์">
+                            <option value="txt">TXT</option>
+                            <option value="md">MD</option>
+                            <option value="csv">CSV</option>
+                            <option value="html">HTML</option>
+                            <option value="json">JSON</option>
+                            <option value="xml">XML</option>
+                            <option value="pdf">PDF</option>
+                        </select>
+                        <button onclick="saveDocument()" class="btn-save-document">บันทึกไฟล์</button>
+                        <button onmousedown="event.preventDefault()" onclick="toggleFullscreen('output-container', this)" class="btn-expand-out" title="ขยายเต็มหน้าจอ / ยุบ">⛶ ขยาย</button>
+                    </div>
+                </div>
+                <div class="textarea-wrapper">
+                    <div class="highlight-backdrop">
+                        <div id="output-highlight-content" class="highlight-content"></div>
+                    </div>
+                    <textarea id="output-text" readonly></textarea>
+                    <div id="output-count" class="char-count">0 อักษร</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="tools-section">
+            <div class="tools-title">เครื่องมืออ่านออกเสียง (MP3)</div>
+            
+            <div id="ttsStatusBar" class="tts-status-bar">
+                <div id="ttsLoader" class="loader"></div>
+                <span id="ttsStatus">พร้อมใช้งาน (ใช้เสียงผู้หญิงมาตรฐาน)</span>
+            </div>
+
+            <div class="tools-grid" style="margin-bottom: 2px;">
+                <button id="ttsPlay" class="tool-btn btn-play">🔊 อ่านออกเสียง</button>
+                <button id="ttsPause" class="tool-btn btn-pause">⏸️ หยุด / ต่อ</button>
+                <button id="ttsDownload" class="tool-btn btn-download-mp3" style="grid-column: span 2;">
+                    <span id="downloadText">💾 บันทึกไฟล์เสียง MP3</span>
+                    <div id="downloadProgress" style="position: absolute; left: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.8); width: 0%; transition: all 0.3s;"></div>
+                </button>
+            </div>
+
+            <div class="section-divider"></div>
+
+            <div class="tools-title">เครื่องมือจัดการข้อความ</div>
+            <div class="tools-grid">
+                <button class="tool-btn btn-c1" onclick="applyTool('removeAllSymbols')">ลบสัญลักษณ์ทั้งหมด</button>
+                <button class="tool-btn btn-c2" onclick="applyTool('removeSymbolsKeepBasic')">ลบสัญลักษณ์พื้นฐาน</button>
+                <button class="tool-btn btn-c3" onclick="applyTool('removeNumbers')">ลบตัวเลขทั้งหมด</button>
+                <button class="tool-btn btn-c18" onclick="applyTool('removeEnglish')">ลบภาษาอังกฤษ</button>
+                <button class="tool-btn btn-c4" onclick="applyTool('toThaiNumbers')">เปลี่ยนเป็นเลขไทย</button>
+                <button class="tool-btn btn-c5" onclick="applyTool('toArabicNumbers')">เปลี่ยนเป็นอารบิก</button>
+                <button class="tool-btn btn-c6" onclick="applyTool('upperCaseEng')">EN พิมพ์ใหญ่</button>
+                <button class="tool-btn btn-c7" onclick="applyTool('lowerCaseEng')">EN พิมพ์เล็ก</button>
+                <button class="tool-btn btn-c8" onclick="applyTool('capitalizeEng')" style="grid-column: span 2;">EN ขึ้นต้นพิมพ์ใหญ่</button>
+                <button class="tool-btn btn-c9" onclick="applyTool('removeSpaces')">ลบเว้นวรรค</button>
+                <button class="tool-btn btn-c10" onclick="applyTool('removeNewlines')">ลบขึ้นบรรทัดใหม่</button>
+                <button class="tool-btn btn-c11" onclick="applyTool('removeDuplicateSpaces')">ลบเว้นวรรคซ้ำ</button>
+                <button class="tool-btn btn-c12" onclick="applyTool('removeDuplicateLines')">ลบบรรทัดซ้ำ</button>
+                <button class="tool-btn btn-c13" onclick="applyTool('extractNumbers')">ดึงเฉพาะตัวเลข</button>
+                <button class="tool-btn btn-c14" onclick="applyTool('extractThai')">ดึงเฉพาะภาษาไทย</button>
+                <button class="tool-btn btn-c15" onclick="applyTool('extractEnglish')">ดึงเฉพาะภาษาอังกฤษ</button>
+                <button class="tool-btn btn-c16" onclick="applyTool('reverseText')">กลับหลังหันข้อความ</button>
+                <button class="tool-btn btn-c17" onclick="applyTool('removeLinks')">ลบลิงก์ (URL)</button>
+                <button class="tool-btn btn-c19" onclick="applyTool('removeAIReferences')">ลบแหล่งอ้างอิง AI</button>
+                <button class="tool-btn" onclick="applyTool('removeReferencesAll')" style="grid-column: span 2; background: #7c3aed;">ลบแหล่งอ้างอิงAll</button>
+                <button class="tool-btn btn-c20" onclick="applyTool('convertNumbersToThaiText')" style="grid-column: span 2;">แปลงเป็นตัวอักษรทั้งหมด</button>
+                <button class="tool-btn" onclick="applyTool('convertToPlainText')" style="grid-column: span 2; background: #5EAA13;">แปลงเป็นข้อความ Plain Text</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal ยืนยันการล้างข้อความ -->
+    <div id="confirmModal" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: none; justify-content: center; align-items: center; z-index: 1000;">
+        <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; width: 280px; text-align: center; box-shadow: 0 4px 12px rgba(0,0,0,0.5);">
+            <div style="font-size: 14px; font-weight: 500; margin-bottom: 8px; color: var(--text-main);">ยืนยันการล้างข้อความ</div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">คุณต้องการล้างข้อความทั้งหมดและล้างประวัติความจำจริงๆ ใช่ไหม?</div>
+            <div style="display: flex; gap: 8px; justify-content: center;">
+                <button onclick="closeConfirmModal()" style="background: var(--btn-bg); color: var(--text-main); border: none; padding: 5px 12px; border-radius: 4px; font-size: 11px; cursor: pointer;">ยกเลิก</button>
+                <button onclick="executeClearText()" style="background: #d32f2f; color: #fff; border: none; padding: 5px 12px; border-radius: 4px; font-size: 11px; cursor: pointer;">ยืนยันล้าง</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">&copy; สงวนลิขสิทธิ์โดย TheMuiz × หนูมะลิ</div>
+    <div id="toast">คัดลอกข้อความสำเร็จ!</div>
+
+    <script>
+        const inputArea = document.getElementById('input-text');
+        const outputArea = document.getElementById('output-text');
+        const customRemoveInput = document.getElementById('custom-remove-input');
+        const searchWordInput = document.getElementById('search-word-input');
+        const highlightContent = document.getElementById('highlight-content');
+        const outputHighlightContent = document.getElementById('output-highlight-content');
+        const searchCountDisplay = document.getElementById('search-count-display');
+        const searchPrevBtn = document.getElementById('search-prev-btn');
+        const searchNextBtn = document.getElementById('search-next-btn');
+        const inputCount = document.getElementById('input-count');
+        const outputCount = document.getElementById('output-count');
+        const toast = document.getElementById('toast');
+
+        let historyStack = [];
+        let historyIndex = -1;
+        let isRestoring = false;
+        let currentSearchIndex = 0;
+
+        // ฟังก์ชันจัดการขยายและยุบกล่องข้อความเต็มจอ พร้อมรองรับปุ่มย้อนกลับ (Back) บนสมาร์ทโฟน
+        function setFullscreenState(containerId, btn, enable) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            const textarea = container.querySelector('textarea');
+            let selStart = 0, selEnd = 0, scrollTop = 0, scrollLeft = 0;
+            let wasFocused = false;
+
+            if (textarea) {
+                wasFocused = (document.activeElement === textarea);
+                selStart = textarea.selectionStart;
+                selEnd = textarea.selectionEnd;
+                scrollTop = textarea.scrollTop;
+                scrollLeft = textarea.scrollLeft;
+            }
+
+            const isCurrentlyFullscreen = container.classList.contains('fullscreen-mode');
+            if (enable === isCurrentlyFullscreen) return;
+
+            if (enable) {
+                container.classList.add('fullscreen-mode');
+            } else {
+                container.classList.remove('fullscreen-mode');
+            }
+
+            if (!btn) {
+                if (containerId === 'input-container') {
+                    btn = document.querySelector('#input-container .btn-expand');
+                } else if (containerId === 'output-container') {
+                    btn = document.querySelector('#output-container .btn-expand-out');
+                }
+            }
+
+            if (btn) {
+                if (enable) {
+                    btn.innerHTML = '🗗 ยุบ';
+                    btn.title = 'ยุบหน้าจอกลับขนาดเดิม';
+                } else {
+                    btn.innerHTML = '⛶ ขยาย';
+                    btn.title = 'ขยายเต็มหน้าจอ';
+                }
+            }
+
+            if (textarea) {
+                if (wasFocused) {
+                    textarea.focus();
+                    textarea.setSelectionRange(selStart, selEnd);
+                }
+                textarea.scrollTop = scrollTop;
+                textarea.scrollLeft = scrollLeft;
+            }
+
+            updateSearchHighlight();
+        }
+
+        function toggleFullscreen(containerId, btn) {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+
+            const isFullscreen = container.classList.contains('fullscreen-mode');
+
+            if (!isFullscreen) {
+                setFullscreenState(containerId, btn, true);
+                history.pushState({ fullscreenContainerId: containerId }, '');
+            } else {
+                history.back();
+            }
+        }
+
+        // ดักจับการกดปุ่ม ย้อนกลับ (Back Button) ของสมาร์ทโฟน/เบราว์เซอร์ เพื่อให้ยุบหน้าจอแทนการออกจากเว็บไซต์
+        window.addEventListener('popstate', () => {
+            const activeEl = document.querySelector('.box-container.fullscreen-mode');
+            if (activeEl) {
+                setFullscreenState(activeEl.id, null, false);
+            }
+        });
+
+        function escapeHTML(str) {
+            return str.replace(/&/g, '&amp;')
+                      .replace(/</g, '&lt;')
+                      .replace(/>/g, '&gt;')
+                      .replace(/"/g, '&quot;')
+                      .replace(/'/g, '&#039;');
+        }
+
+        function updateSearchHighlight(scrollToMatch = false) {
+            const query = searchWordInput ? searchWordInput.value : '';
+            const inputText = inputArea.value;
+            const outputText = outputArea.value;
+
+            if (!query) {
+                if (highlightContent) highlightContent.innerHTML = escapeHTML(inputText) + (inputText.endsWith('\n') ? '<br>&nbsp;' : '');
+                if (outputHighlightContent) outputHighlightContent.innerHTML = escapeHTML(outputText) + (outputText.endsWith('\n') ? '<br>&nbsp;' : '');
+                if (searchCountDisplay) searchCountDisplay.innerText = '0/0';
+                currentSearchIndex = 0;
+                return;
+            }
+
+            const escapedQuery = escapeHTML(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regex = new RegExp(`(${escapedQuery})`, 'gi');
+
+            const inputMatches = inputText.match(regex);
+            const totalMatches = inputMatches ? inputMatches.length : 0;
+
+            if (totalMatches === 0) {
+                if (searchCountDisplay) searchCountDisplay.innerText = '0/0';
+                currentSearchIndex = 0;
+            } else {
+                if (currentSearchIndex >= totalMatches) currentSearchIndex = 0;
+                if (currentSearchIndex < 0) currentSearchIndex = totalMatches - 1;
+                if (searchCountDisplay) searchCountDisplay.innerText = `${currentSearchIndex + 1}/${totalMatches}`;
+            }
+
+            // ไฮไลท์ในช่องกรอกข้อมูล
+            let matchCounterInput = 0;
+            const escapedInputText = escapeHTML(inputText);
+            let inputHtml = escapedInputText.replace(regex, (match) => {
+                const isActive = matchCounterInput === currentSearchIndex;
+                matchCounterInput++;
+                const activeClass = isActive ? ' active-match' : '';
+                const idAttr = isActive ? ' id="active-input-match"' : '';
+                return `<mark class="search-highlight${activeClass}"${idAttr}>${match}</mark>`;
+            });
+            if (inputText.endsWith('\n')) inputHtml += '<br>&nbsp;';
+            if (highlightContent) highlightContent.innerHTML = inputHtml;
+
+            // ไฮไลท์ในช่องแสดงผลลัพธ์
+            let matchCounterOutput = 0;
+            const escapedOutputText = escapeHTML(outputText);
+            let outputHtml = escapedOutputText.replace(regex, (match) => {
+                const isActive = matchCounterOutput === currentSearchIndex;
+                matchCounterOutput++;
+                const activeClass = isActive ? ' active-match' : '';
+                const idAttr = isActive ? ' id="active-output-match"' : '';
+                return `<mark class="search-highlight${activeClass}"${idAttr}>${match}</mark>`;
+            });
+            if (outputText.endsWith('\n')) outputHtml += '<br>&nbsp;';
+            if (outputHighlightContent) outputHighlightContent.innerHTML = outputHtml;
+
+            // ซิงค์ตำแหน่งการเลื่อนเดิม
+            if (highlightContent) {
+                highlightContent.scrollTop = inputArea.scrollTop;
+                highlightContent.scrollLeft = inputArea.scrollLeft;
+            }
+            if (outputHighlightContent) {
+                outputHighlightContent.scrollTop = outputArea.scrollTop;
+                outputHighlightContent.scrollLeft = outputArea.scrollLeft;
+            }
+
+            // เลื่อนกล่องข้อความไปที่คำนั้นโดยอัตโนมัติ (Smooth Auto-scroll)
+            if (scrollToMatch && totalMatches > 0) {
+                const activeInputEl = document.getElementById('active-input-match');
+                if (activeInputEl) {
+                    const topPos = activeInputEl.offsetTop - (inputArea.clientHeight / 2);
+                    inputArea.scrollTo({ top: Math.max(0, topPos), behavior: 'smooth' });
+                }
+                const activeOutputEl = document.getElementById('active-output-match');
+                if (activeOutputEl) {
+                    const topPos = activeOutputEl.offsetTop - (outputArea.clientHeight / 2);
+                    outputArea.scrollTo({ top: Math.max(0, topPos), behavior: 'smooth' });
+                }
+            }
+        }
+
+        inputArea.addEventListener('scroll', () => {
+            if (highlightContent) {
+                highlightContent.scrollTop = inputArea.scrollTop;
+                highlightContent.scrollLeft = inputArea.scrollLeft;
+            }
+        });
+
+        outputArea.addEventListener('scroll', () => {
+            if (outputHighlightContent) {
+                outputHighlightContent.scrollTop = outputArea.scrollTop;
+                outputHighlightContent.scrollLeft = outputArea.scrollLeft;
+            }
+        });
+
+        searchWordInput.addEventListener('input', () => {
+            currentSearchIndex = 0;
+            updateSearchHighlight(true);
+            pushState();
+        });
+
+        searchWordInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (e.shiftKey) {
+                    currentSearchIndex--;
+                } else {
+                    currentSearchIndex++;
+                }
+                updateSearchHighlight(true);
+            }
+        });
+
+        searchPrevBtn.addEventListener('click', () => {
+            currentSearchIndex--;
+            updateSearchHighlight(true);
+        });
+
+        searchNextBtn.addEventListener('click', () => {
+            currentSearchIndex++;
+            updateSearchHighlight(true);
+        });
+
+        function pushState() {
+            if (isRestoring) return;
+            const currentState = {
+                input: inputArea.value,
+                output: outputArea.value,
+                removeInput: customRemoveInput.value,
+                searchInput: searchWordInput ? searchWordInput.value : ""
+            };
+            if (historyIndex >= 0) {
+                const last = historyStack[historyIndex];
+                if (last.input === currentState.input && last.output === currentState.output && last.removeInput === currentState.removeInput && last.searchInput === currentState.searchInput) {
+                    return;
+                }
+            }
+            historyStack = historyStack.slice(0, historyIndex + 1);
+            historyStack.push(currentState);
+            historyIndex = historyStack.length - 1;
+        }
+
+        function restoreState(index) {
+            if (index < 0 || index >= historyStack.length) return;
+            isRestoring = true;
+            historyIndex = index;
+            const state = historyStack[historyIndex];
+            inputArea.value = state.input;
+            outputArea.value = state.output;
+            customRemoveInput.value = state.removeInput || "";
+            if (searchWordInput) searchWordInput.value = state.searchInput || "";
+            inputCount.innerText = `${inputArea.value.length} อักษร`;
+            outputCount.innerText = `${outputArea.value.length} อักษร`;
+            updateSearchHighlight();
+            isRestoring = false;
+        }
+
+        function undo() {
+            if (historyIndex > 0) {
+                restoreState(historyIndex - 1);
+                showToast("ย้อนกลับ 1 หน้า");
+            } else {
+                showToast("อยู่ที่หน้าแรกแล้ว");
+            }
+        }
+
+        function redo() {
+            if (historyIndex < historyStack.length - 1) {
+                restoreState(historyIndex + 1);
+                showToast("ไปข้างหน้า 1 หน้า");
+            } else {
+                showToast("อยู่ที่หน้าล่าสุดแล้ว");
+            }
+        }
+
+        function showToast(msg) {
+            toast.innerText = msg;
+            toast.className = "show";
+            setTimeout(() => toast.className = "", 1500);
+        }
+
+        function saveResult() {
+            const currentOutput = outputArea.value;
+            if (!currentOutput) {
+                alert('ไม่มีผลลัพธ์ในช่องแสดงผลให้บันทึกค่ะ');
+                return;
+            }
+            inputArea.value = currentOutput;
+            processOutput();
+            showToast("บันทึกผลลัพธ์ไปที่ช่องกรอกสำเร็จ!");
+        }
+
+        function clearText() {
+            document.getElementById('confirmModal').style.display = 'flex';
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').style.display = 'none';
+        }
+
+        function executeClearText() {
+            closeConfirmModal();
+            stopSpeaking(true);
+            isDownloading = false;
+            audioCache.clear();
+            if(preloadAbortController) {
+                preloadAbortController.abort();
+                preloadAbortController = null;
+            }
+
+            historyStack = [];
+            historyIndex = -1;
+            inputArea.value = "";
+            outputArea.value = "";
+            customRemoveInput.value = "";
+            if (searchWordInput) searchWordInput.value = "";
+            inputCount.innerText = "0 อักษร";
+            outputCount.innerText = "0 อักษร";
+            setStatus('พร้อมใช้งาน (ใช้เสียงผู้หญิงมาตรฐาน)');
+            
+            downloadProgress.style.width = '0%';
+            downloadText.textContent = '💾 บันทึกไฟล์เสียง MP3';
+            ttsLoader.style.display = 'none';
+            ttsDownload.classList.remove('opacity-60');
+            ttsDownload.style.pointerEvents = 'auto';
+
+            updateSearchHighlight();
+            pushState();
+            showToast("ล้างข้อความและประวัติทั้งหมดแล้ว");
+        }
+
+        function copyOutput() {
+            const t = document.createElement('textarea');
+            t.value = outputArea.value;
+            document.body.appendChild(t);
+            t.select();
+            document.execCommand('copy');
+            document.body.removeChild(t);
+            showToast("คัดลอกข้อความสำเร็จ!");
+        }
+
+        // ===== ส่วนบันทึกไฟล์ (แก้ไขใหม่: รองรับ PDF ภาษาไทย) =====
+        async function saveDocument() {
+            const format = document.getElementById('document-format').value;
+            const text = outputArea.value;
+            if (!text) { alert('ไม่มีข้อความให้บันทึก'); return; }
+
+            const baseName = `TheMuiz_Document_${Date.now()}`;
+
+            if (format === 'pdf') {
+                await savePDF(text, baseName);
+                return;
+            }
+
+            const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = `${baseName}.${format}`;
+            a.click();
+        }
+
+        // โหลดฟอนต์ไทยจากไฟล์ในโฟลเดอร์ fonts ครั้งเดียว แล้วลงทะเบียนให้เบราว์เซอร์ใช้วาดข้อความ
+        let thaiFontReady = null;
+        function loadThaiFont() {
+            if (!thaiFontReady) {
+                thaiFontReady = (async () => {
+                    const res = await fetch('fonts/Sarabun-Regular.ttf');
+                    if (!res.ok) throw new Error('หาไฟล์ฟอนต์ fonts/Sarabun-Regular.ttf ไม่เจอ');
+                    const face = new FontFace('TheMuizThaiPDF', await res.arrayBuffer());
+                    await face.load();
+                    document.fonts.add(face);
+                })();
+                thaiFontReady.catch(() => { thaiFontReady = null; });
+            }
+            return thaiFontReady;
+        }
+
+        // ตรวจว่าอักขระเป็นสระ/วรรณยุกต์ที่ต้องอยู่ติดกับตัวก่อนหน้า (ห้ามตัดบรรทัดตรงกลาง)
+        const THAI_LEADING_VOWEL = /[\u0E40-\u0E44]/;
+        const THAI_CONSONANT = /[\u0E01-\u0E2E]/;
+        const THAI_ANY = /[\u0E01-\u0E5B]/;
+
+        // แยกข้อความเป็นชิ้นที่สามารถตัดบรรทัดได้ (หลังเว้นวรรค หรือก่อนพยัญชนะไทย)
+        function splitTokens(para) {
+            const tokens = [];
+            let cur = '';
+            let prev = '';
+            for (const ch of para) {
+                let breakHere = false;
+                if (cur) {
+                    if (prev === ' ' && ch !== ' ') {
+                        breakHere = true;
+                    } else if (THAI_CONSONANT.test(ch) && THAI_ANY.test(prev) && !THAI_LEADING_VOWEL.test(prev)) {
+                        breakHere = true;
+                    }
+                }
+                if (breakHere) {
+                    tokens.push(cur);
+                    cur = '';
+                }
+                cur += ch;
+                prev = ch;
+            }
+            if (cur) tokens.push(cur);
+            return tokens;
+        }
+
+        // ตัดย่อหน้าหนึ่งให้พอดีความกว้างหน้ากระดาษ โดยวัดความกว้างจากฟอนต์จริง
+        function wrapParagraph(ctx, para, maxW) {
+            const lines = [];
+            let line = '';
+            const fits = (s) => ctx.measureText(s).width <= maxW;
+
+            for (const tok of splitTokens(para)) {
+                const candidate = line + tok;
+                if (fits(candidate.trimEnd())) {
+                    line = candidate;
+                    continue;
+                }
+                if (line.trim()) lines.push(line.trimEnd());
+                line = '';
+                // กรณีชิ้นเดียวยาวเกินหน้า (เช่น ภาษาอังกฤษติดกันยาว) ให้ตัดทีละตัวอักษร
+                for (const ch of tok.trimStart()) {
+                    if (fits((line + ch).trimEnd())) {
+                        line += ch;
+                    } else {
+                        lines.push(line.trimEnd());
+                        line = ch;
+                    }
+                }
+            }
+            if (line.trim() || lines.length === 0) lines.push(line.trimEnd());
+            return lines;
+        }
+
+        // สร้างไฟล์ PDF: วาดข้อความทีละหน้าด้วย Canvas (เบราว์เซอร์จัดสระและวรรณยุกต์ไทยให้ถูกต้อง) แล้วนำภาพไปประกอบเป็น PDF
+        async function savePDF(text, baseName) {
+            try {
+                if (!window.jspdf) throw new Error('โหลดไลบรารี PDF ไม่สำเร็จ ลองรีเฟรชหน้าค่ะ');
+                await loadThaiFont();
+
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+
+                const PAGE_W = 210;      // mm
+                const PAGE_H = 297;      // mm
+                const MARGIN = 15;       // mm
+                const LINE_MM = 8;       // ระยะห่างบรรทัด (mm)
+                const PX_PER_MM = 6;     // ความละเอียดภาพ (มากขึ้น = คมขึ้นแต่ไฟล์ใหญ่ขึ้น)
+                const FONT_PX = 25;      // ประมาณ 12pt
+
+                const canvas = document.createElement('canvas');
+                canvas.width = PAGE_W * PX_PER_MM;
+                canvas.height = PAGE_H * PX_PER_MM;
+                const ctx = canvas.getContext('2d');
+                ctx.font = `${FONT_PX}px TheMuizThaiPDF`;
+                ctx.textBaseline = 'alphabetic';
+
+                const contentWidth = (PAGE_W - MARGIN * 2) * PX_PER_MM;
+                const linesPerPage = Math.floor((PAGE_H - MARGIN * 2) / LINE_MM);
+
+                const lines = [];
+                for (const para of text.replace(/\r\n?/g, '\n').split('\n')) {
+                    lines.push(...wrapParagraph(ctx, para, contentWidth));
+                }
+
+                const pageCount = Math.max(1, Math.ceil(lines.length / linesPerPage));
+                for (let p = 0; p < pageCount; p++) {
+                    if (p > 0) doc.addPage();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.fillStyle = '#000000';
+
+                    const pageLines = lines.slice(p * linesPerPage, (p + 1) * linesPerPage);
+                    pageLines.forEach((line, j) => {
+                        const yMm = MARGIN + LINE_MM * j + LINE_MM * 0.75;
+                        ctx.fillText(line, MARGIN * PX_PER_MM, yMm * PX_PER_MM);
+                    });
+
+                    doc.addImage(canvas.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, PAGE_W, PAGE_H);
+                }
+
+                doc.save(`${baseName}.pdf`);
+                showToast('สร้างไฟล์ PDF สำเร็จ!');
+            } catch (err) {
+                alert('สร้าง PDF ไม่สำเร็จ: ' + err.message);
+            }
+        }
+        // ===== จบส่วนบันทึกไฟล์ =====
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                inputArea.value = e.target.result;
+                processOutput();
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        const keepAliveAudio = document.getElementById('keepAliveAudio');
+        let workerBlob = new Blob([`
+            let intervalId = null;
+            self.onmessage = function(e) {
+                if (e.data === 'start') {
+                    if (intervalId) clearInterval(intervalId);
+                    intervalId = setInterval(() => { self.postMessage('tick'); }, 1000);
+                } else if (e.data === 'stop') {
+                    if (intervalId) { clearInterval(intervalId); intervalId = null; }
+                }
+            };
+        `], {type: 'application/javascript'});
+        
+        const backgroundWorker = new Worker(URL.createObjectURL(workerBlob));
+        let isBackgroundActive = false;
+
+        function startBackgroundKeepAlive() {
+            if (!isBackgroundActive) {
+                backgroundWorker.postMessage('start');
+                keepAliveAudio.play().catch(e => console.log('Keep-alive audio block:', e));
+                isBackgroundActive = true;
+            }
+        }
+
+        function stopBackgroundKeepAlive() {
+            if (isBackgroundActive && !isDownloading && !(!isPaused && currentTextArray.length > 0)) {
+                backgroundWorker.postMessage('stop');
+                keepAliveAudio.pause();
+                isBackgroundActive = false;
+            }
+        }
+
+        backgroundWorker.onmessage = function(e) {
+            if (e.data === 'tick') {
+                if (!isPaused && persistentAudio.paused && persistentAudio.src && currentTextArray.length > 0) {
+                    persistentAudio.play().catch(()=>{});
+                }
+            }
+        };
+
+        const ttsPlay = document.getElementById('ttsPlay');
+        const ttsPause = document.getElementById('ttsPause');
+        const ttsDownload = document.getElementById('ttsDownload');
+        const downloadText = document.getElementById('downloadText');
+        const downloadProgress = document.getElementById('downloadProgress');
+        const ttsStatus = document.getElementById('ttsStatus');
+        const ttsStatusBar = document.getElementById('ttsStatusBar');
+        const ttsLoader = document.getElementById('ttsLoader');
+        const persistentAudio = document.getElementById('persistentAudio');
+
+        let isPaused = false, currentTextArray = [], currentIndex = 0, isDownloading = false;
+        const apiKey = 'Negu9VLC';
+
+        const audioCache = new Map();
+        let preloadAbortController = null;
+
+        function setStatus(m, loading=false) {
+            ttsStatus.textContent = m;
+            ttsLoader.style.display = loading ? 'block' : 'none';
+            if(loading || m.includes('กำลัง')) {
+                ttsStatusBar.classList.add('active');
+            } else {
+                ttsStatusBar.classList.remove('active');
+            }
+        }
+
+        function filterTextToSpeak(text){ return text.replace(/[^ก-๙a-zA-Z0-9\s\n]/g,''); }
+
+        function buildTTSUrl(t) {
+            const clean = t.replace(/\s+/g,' ').trim();
+            return `https://code.responsivevoice.org/getvoice.php?t=${encodeURIComponent(clean)}&tl=th&sv=g2&vn=&pitch=0.5&rate=1.35&vol=1&key=${apiKey}&cf=mp3`;
+        }
+
+        function chunkText(t,m) {
+            const s=t.split(/([.!?。！？\n])/);
+            let c=[],cur='';
+            for(let p of s){
+                if((cur+p).length>m){
+                    if(cur.trim())c.push(cur.trim());
+                    if(p.length>m){
+                        let w=p.split(/(\s+)/),wc='';
+                        for(let x of w){
+                            if((wc+x).length>m){
+                                if(wc.trim())c.push(wc.trim());
+                                wc=x;
+                            }else wc+=x;
+                        }
+                        if(wc.trim())c.push(wc.trim());
+                        cur='';
+                    }else cur=p;
+                }else cur+=p;
+            }
+            if(cur.trim())c.push(cur.trim());
+            return c.filter(x=>x.length>0);
+        }
+
+        function stopSpeaking(reset=true) {
+            try{ if(typeof responsiveVoice!=='undefined') responsiveVoice.cancel(); }catch(e){}
+            persistentAudio.pause();
+            try{ persistentAudio.removeAttribute('src'); persistentAudio.load(); }catch(e){}
+            if('mediaSession' in navigator){ try{ navigator.mediaSession.playbackState='none'; }catch(e){} }
+            if(reset){ isPaused=false; currentIndex=0; currentTextArray=[]; }
+            stopBackgroundKeepAlive();
+        }
+
+        async function preloadChunks(startIndex, signal) {
+            for (let i = startIndex; i < Math.min(startIndex + 3, currentTextArray.length); i++) {
+                if (signal && signal.aborted) break;
+                if (!audioCache.has(i)) {
+                    const textChunk = currentTextArray[i].replace(/\s+/g,' ').trim();
+                    if (!textChunk) continue;
+                    const url = buildTTSUrl(textChunk);
+                    try {
+                        const response = await fetch(url, { mode: 'cors', cache: 'no-cache', signal });
+                        if (response.ok) {
+                            const blob = await response.blob();
+                            if (blob.size >= 500) {
+                                const blobUrl = URL.createObjectURL(blob);
+                                audioCache.set(i, blobUrl);
+                            }
+                        }
+                    } catch (err) {
+                        if (err.name === 'AbortError') break;
+                    }
+                }
+            }
+        }
+
+        async function playFromIndex(i) {
+            if(i >= currentTextArray.length){
+                setStatus('พร้อมใช้งาน (ใช้เสียงผู้หญิงมาตรฐาน)');
+                isPaused = false; 
+                currentIndex = 0;
+                currentTextArray = [];
+                persistentAudio.removeAttribute('src');
+                persistentAudio.load();
+                if('mediaSession' in navigator){try{navigator.mediaSession.playbackState='none';}catch(e){}}
+                stopBackgroundKeepAlive();
+                return;
+            }
+            currentIndex = i;
+            const textChunk = currentTextArray[currentIndex].replace(/\s+/g,' ').trim();
+            if(!textChunk){ playFromIndex(currentIndex+1); return; }
+
+            setStatus(`กำลังอ่าน... (${currentIndex+1}/${currentTextArray.length})`, true);
+            startBackgroundKeepAlive();
+
+            let audioSourceUrl = audioCache.get(currentIndex);
+            if (!audioSourceUrl) {
+                const url = buildTTSUrl(textChunk);
+                try {
+                    const r = await fetch(url, { mode: 'cors', cache: 'no-cache' });
+                    if (r.ok) {
+                        const blob = await r.blob();
+                        audioSourceUrl = URL.createObjectURL(blob);
+                        audioCache.set(currentIndex, audioSourceUrl);
+                    } else {
+                        audioSourceUrl = url;
+                    }
+                } catch (e) {
+                    audioSourceUrl = url;
+                }
+            }
+
+            persistentAudio.src = audioSourceUrl;
+            persistentAudio.load();
+
+            if('mediaSession' in navigator){
+                try {
+                    navigator.mediaSession.metadata = new MediaMetadata({
+                        title: textChunk.substring(0,60) || 'TheMuiz อ่านออกเสียง',
+                        artist: 'TheMuiz',
+                        album: `กำลังอ่าน ${currentIndex+1}/${currentTextArray.length}`
+                    });
+                    navigator.mediaSession.playbackState = 'playing';
+                }catch(e){}
+            }
+
+            persistentAudio.play().catch(err=>{
+                setStatus('แตะปุ่มเล่นอีกครั้งเพื่อเล่นต่อค่ะ');
+            });
+
+            if (preloadAbortController) {
+                preloadAbortController.abort();
+            }
+            preloadAbortController = new AbortController();
+            preloadChunks(currentIndex + 1, preloadAbortController.signal);
+        }
+
+        persistentAudio.addEventListener('ended', ()=>{ if(!isPaused) playFromIndex(currentIndex+1); });
+        persistentAudio.addEventListener('error', ()=>{ if(!isPaused) setTimeout(()=> playFromIndex(currentIndex+1), 700); });
+
+        if('mediaSession' in navigator){
+            try{
+                navigator.mediaSession.setActionHandler('play', ()=>{ if(isPaused){ isPaused=false; persistentAudio.play().catch(()=>{}); setStatus(`กำลังอ่านต่อ... (${currentIndex+1}/${currentTextArray.length})`, true); navigator.mediaSession.playbackState='playing'; startBackgroundKeepAlive(); }});
+                navigator.mediaSession.setActionHandler('pause', ()=>{ if(!persistentAudio.paused){ persistentAudio.pause(); isPaused=true; setStatus('หยุดพักแล้วค่ะ'); navigator.mediaSession.playbackState='paused'; stopBackgroundKeepAlive(); }});
+                navigator.mediaSession.setActionHandler('stop', ()=>{ stopSpeaking(true); setStatus('หยุดแล้วค่ะ'); });
+                navigator.mediaSession.setActionHandler('nexttrack', ()=>{ if(currentIndex < currentTextArray.length-1) playFromIndex(currentIndex+1); });
+                navigator.mediaSession.setActionHandler('previoustrack', ()=>{ if(currentIndex>0) playFromIndex(currentIndex-1); });
+            }catch(e){}
+        }
+
+        document.addEventListener('visibilitychange', ()=>{
+            if(document.visibilityState==='visible'){
+                if(!isPaused && persistentAudio.src && persistentAudio.paused && currentTextArray.length>0){
+                    persistentAudio.play().catch(()=>{});
+                }
+            }
+        });
+
+        ttsPlay.addEventListener('click', ()=>{
+            if(isDownloading) return;
+            const rawText = outputArea.value.trim() || inputArea.value.trim();
+            const fil = filterTextToSpeak(rawText);
+            if(!fil){ setStatus('กรุณาเตรียมข้อความในช่องก่อนนะคะ!'); return; }
+            
+            audioCache.clear();
+
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if(AudioContext){
+                const ctx = new AudioContext();
+                ctx.resume();
+            }
+            keepAliveAudio.play().catch(()=>{});
+
+            currentTextArray = chunkText(fil, 120);
+            if(currentTextArray.length===0) currentTextArray=[fil];
+            stopSpeaking(false);
+            playFromIndex(0);
+        });
+
+        ttsPause.addEventListener('click', ()=>{
+            if(isDownloading || currentTextArray.length===0) return;
+            if(!persistentAudio.paused && persistentAudio.src){
+                persistentAudio.pause(); isPaused=true; setStatus('หยุดพักแล้วค่ะ');
+                if('mediaSession' in navigator){try{navigator.mediaSession.playbackState='paused';}catch(e){}}
+                stopBackgroundKeepAlive();
+            } else if(isPaused){
+                isPaused=false; setStatus('กำลังอ่านต่อค่ะ...', true);
+                if('mediaSession' in navigator){try{navigator.mediaSession.playbackState='playing';}catch(e){}}
+                startBackgroundKeepAlive();
+                persistentAudio.play().catch(()=>{ playFromIndex(currentIndex); });
+            }
+        });
+
+        ttsDownload.addEventListener('click', async ()=>{
+            if(isDownloading) return;
+            const rawText = outputArea.value.trim() || inputArea.value.trim();
+            const fil = filterTextToSpeak(rawText);
+            if(!fil){ setStatus('ไม่มีข้อความให้บันทึกค่ะ!'); return; }
+            
+            stopSpeaking();
+            isDownloading = true;
+            startBackgroundKeepAlive();
+            
+            ttsDownload.classList.add('opacity-60');
+            ttsDownload.style.pointerEvents = 'none';
+            setStatus('เตรียมไฟล์เสียง...', true);
+            downloadProgress.style.width = '0%';
+            downloadText.textContent = 'กำลังเตรียม...';
+            
+            const chunks = chunkText(fil, 120);
+            const total = chunks.length;
+            let blobs = [];
+
+            try {
+                for(let i=0; i<total; i++) {
+                    if (!isDownloading) break;
+                    setStatus(`กำลังโหลดส่วนที่ ${i+1}/${total}...`, true);
+                    downloadProgress.style.width = `${((i+1)/total)*100}%`;
+                    downloadText.textContent = `${Math.round(((i+1)/total)*100)}% • ${i+1}/${total}`;
+                    const clean = chunks[i].replace(/\s+/g,' ').trim();
+                    if(!clean) continue;
+                    
+                    const url = buildTTSUrl(clean);
+                    let retries = 0, blob = null;
+                    while(retries < 3 && isDownloading){
+                        try {
+                            const r = await fetch(url, {mode:'cors', cache:'no-cache'});
+                            if(!r.ok) throw new Error(`HTTP ${r.status}`);
+                            const b = await r.blob();
+                            if(b.size < 500) throw new Error('ไฟล์เล็กผิดปกติ');
+                            blob = b; break;
+                        }catch(e){
+                            retries++;
+                            if(retries>=3) throw e;
+                            await new Promise(r=>setTimeout(r, 800*retries));
+                        }
+                    }
+                    if(!isDownloading) break;
+                    if(blob) blobs.push(blob);
+                    
+                    await new Promise(r=>setTimeout(r, 800));
+                }
+                
+                if(!isDownloading) return;
+
+                if(blobs.length===0) throw new Error('ไม่ได้ไฟล์เสียงเลย');
+                setStatus('กำลังรวมไฟล์...', true);
+                downloadText.textContent = 'กำลังรวมไฟล์...';
+                
+                const finalBlob = new Blob(blobs, {type:'audio/mpeg'});
+                const blobUrl = URL.createObjectURL(finalBlob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = `TheMuiz_Female_${new Date().toISOString().slice(0,10)}.mp3`;
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(()=>{ document.body.removeChild(a); URL.revokeObjectURL(blobUrl); }, 1000);
+                
+                setStatus(`บันทึกสำเร็จ! ${total} ส่วน • ${Math.round(finalBlob.size/1024)} KB 🎉`);
+                downloadText.textContent = 'บันทึกสำเร็จ!';
+            }catch(err){
+                if(isDownloading) {
+                    console.error(err);
+                    setStatus(`ผิดพลาด: ${err.message}`);
+                    downloadText.textContent = 'ลองใหม่';
+                }
+            }finally{
+                isDownloading = false;
+                stopBackgroundKeepAlive();
+                ttsDownload.classList.remove('opacity-60');
+                ttsDownload.style.pointerEvents = 'auto';
+                setTimeout(()=>{
+                    if (!isDownloading && downloadText.textContent !== 'บันทึกสำเร็จ!') {
+                        downloadProgress.style.width = '0%';
+                        downloadText.textContent = '💾 บันทึกไฟล์เสียง MP3';
+                        setStatus('พร้อมใช้งาน (ใช้เสียงผู้หญิงมาตรฐาน)');
+                    }
+                }, 2500);
+            }
+        });
+
+        function arabicToThaiText(numberStr) {
+            let cleanNum = numberStr.replace(/,/g, '');
+            if (cleanNum.includes('.')) {
+                let parts = cleanNum.split('.');
+                let intPart = parts[0];
+                let decPart = parts.slice(1).join('');
+                let intText = intPart ? arabicToThaiText(intPart) : "";
+                let decText = "";
+                if (decPart) {
+                    const digits = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
+                    decText = "จุด" + Array.from(decPart).map(d => digits[parseInt(d)] || d).join('');
+                }
+                if (!intPart) return "จุด" + Array.from(decPart).map(d => digits[parseInt(d)] || d).join('');
+                return intText + decText;
+            }
+            let num = parseInt(cleanNum, 10);
+            if (isNaN(num)) return numberStr;
+            if (num === 0) return "ศูนย์";
+            const digits = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
+            const positions = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน", "ล้าน"];
+            function convertChunk(str) {
+                let res = ""; let len = str.length;
+                for (let i = 0; i < len; i++) {
+                    let d = parseInt(str[i]); let pos = len - 1 - i;
+                    if (d !== 0) {
+                        if (pos === 1 && d === 1) res += "สิบ";
+                        else if (pos === 1 && d === 2) res += "ยี่สิบ";
+                        else if (pos === 0 && d === 1 && len > 1 && str[len-2] !== '0') res += "เอ็ด";
+                        else if (pos === 0 && d === 1 && len > 1 && str[len-2] === '0') res += "หนึ่ง";
+                        else res += digits[d] + positions[pos];
+                    }
+                }
+                return res;
+            }
+            let s = num.toString();
+            if (s.length > 7) {
+                let parts = [];
+                while (s.length > 0) {
+                    parts.unshift(s.slice(Math.max(0, s.length - 6), s.length));
+                    s = s.slice(0, Math.max(0, s.length - 6));
+                }
+                let result = "";
+                for (let i = 0; i < parts.length; i++) {
+                    let chunkResult = convertChunk(parts[i]);
+                    if (chunkResult !== "") result += chunkResult + (i < parts.length - 1 ? "ล้าน" : "");
+                }
+                return result;
+            } else {
+                return convertChunk(s);
+            }
+        }
+
+        function readDigitByDigit(numStr) {
+            const digits = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
+            return Array.from(numStr).map(char => {
+                if (char >= '0' && char <= '9') return digits[parseInt(char)];
+                if (char === '.') return 'จุด';
+                return char;
+            }).join('');
+        }
+
+        function convertNumberToTextEngine(text) {
+            const regex = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\+|\%|=|(?<=\d)\.(?=\d)/g;
+            return text.replace(regex, (match, offset, string) => {
+                if (match === '+') return 'บวก';
+                if (match === '=') return 'เท่ากับ';
+                if (match === '%') return 'เปอร์เซ็นต์';
+                if (match === '.') return 'จุด';
+
+                let hasComma = match.includes(',');
+                let cleanNum = match.replace(/,/g, '');
+                let intPart = cleanNum.includes('.') ? cleanNum.split('.')[0] : cleanNum;
+
+                if (intPart.length > 1 && intPart.startsWith('0')) return readDigitByDigit(cleanNum);
+                if (hasComma) return arabicToThaiText(match);
+
+                if (intPart.length >= 4) {
+                    let beforeText = string.substring(0, offset).trimEnd();
+                    let afterText = string.substring(offset + match.length).trimStart();
+                    const prefixRegex = /(ปี|ค\.ศ\.|พ\.ศ\.|ค\.ศ|พ\.ศ|คริสตศักราช|พุทธศักราช|ราคา|จำนวน|เงิน|รวม|ที่)$/;
+                    const suffixRegex = /^(บาท|ดอลลาร์|เยน|ยูโร|คน|ชิ้น|อัน|ตัว|เครื่อง|รายการ|เปอร์เซ็นต์|%|บาทถ้วน)/;
+                    if (prefixRegex.test(beforeText) || suffixRegex.test(afterText)) {
+                        return arabicToThaiText(match);
+                    } else {
+                        return readDigitByDigit(cleanNum);
+                    }
+                }
+                return arabicToThaiText(match);
+            });
+        }
+
+        function convertToPlainTextEngine(text) {
+            if (!text) return '';
+            let str = text;
+            
+            // ลบแท็ก HTML / XML ทั้งหมด
+            str = str.replace(/<[^>]*>/g, '');
+            
+            // ถอด Code Block (```...```)
+            str = str.replace(/```[a-zA-Z]*\n?([\s\S]*?)\n?```/g, '$1');
+            
+            // ถอด Inline Code (`...`)
+            str = str.replace(/`([^`]+)`/g, '$1');
+            
+            // ถอดรูปภาพ Markdown (![alt](url)) -> เหลือเฉพาะ alt
+            str = str.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
+            
+            // ถอดลิงก์ Markdown ([text](url)) -> เหลือเฉพาะข้อความ text
+            str = str.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+            
+            // ถอดหัวข้อ Markdown (# Header)
+            str = str.replace(/^[ \t]*#{1,6}[ \t]+/gm, '');
+            
+            // ถอดตัวหนา ตัวเอียง ขีดฆ่า (***, **, *, __, _, ~~)
+            str = str.replace(/(\*\*|__|~~)(.*?)\1/g, '$2');
+            str = str.replace(/(\*|_)(.*?)\1/g, '$2');
+            str = str.replace(/(\*\*|__|\||_|~~)/g, '');
+            
+            // ถอด Blockquote (> Quote)
+            str = str.replace(/^[ \t]*>[ \t]?/gm, '');
+            
+            // ถอดเส้นคั่น (---, ***, ___)
+            str = str.replace(/^[ \t]*[-*_]{3,}[ \t]*$/gm, '');
+            
+            // ถอดสัญลักษณ์รายการสัญลักษณ์ (- item, * item, + item)
+            str = str.replace(/^[ \t]*[-*+][ \t]+/gm, '');
+            
+            // ถอดตัวเลขรายการสั่งลำดับ (1. item, 2. item)
+            str = str.replace(/^[ \t]*\d+\.[ \t]+/gm, '');
+            
+            return str;
+        }
+
+        // Helpers สำหรับลบแหล่งอ้างอิงAll (Robust Cleaner)
+        const REF_HEADING = /^[ \t]*(?:#{1,6}[ \t]*)?[*_]{0,3}[ \t]*(?:แหล่งอ้างอิง|แหล่งที่มา|แหล่งข้อมูลอ้างอิง|เอกสารอ้างอิง|รายการอ้างอิง|บรรณานุกรม|เชิงอรรถ|อ้างอิง|ที่มา|references?|sources?|bibliography|works cited|citations?|footnotes?|notes and references)[ \t]*[:：]?[*_]{0,3}[ \t]*$/i;
+        const STOP_LATIN = new Set(['in','since','by','until','till','during','from','to','circa','ca','year','early','late','mid','about','around','after','before','between','as','of','the','and','or','an','on','at','for','with','jan','feb','mar','apr','may','jun','jul','aug','sep','sept','oct','nov','dec','january','february','march','april','june','july','august','september','october','november','december','fig','figure','table','vol','no','issue','ed','edition','page','p','pp']);
+        const STOP_THAI = ['ปี','พ.ศ.','ค.ศ.','เมื่อ','ใน','ตั้งแต่','ช่วง','ภายใน','ถึง','ราว','ประมาณ','เดือน','วันที่','จนถึง','หลัง','ก่อน','ระหว่าง','มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.','ราคา','จำนวน','รุ่น','ฉบับ','ครั้งที่'];
+        const YEAR_PART = '(?:(?:1[5-9]|20)\\d{2}|2[3-6]\\d{2})[a-zA-Zก-ฮ]?|n\\.d\\.|ม\\.ป\\.ป\\.|in press|forthcoming';
+        const CITATION_UNIT = new RegExp('^(.{2,100}?)(,?)\\s*(' + YEAR_PART + ')((?:\\s*[,:]\\s*(?:pp?\\.?\\s*|น\\.\\s*|หน้า\\s*)?\\d+(?:\\s*[-–—]\\s*\\d+)?)?)$', 'iu');
+
+        function isCitationUnit(part) {
+            const p = part.trim().replace(/^(?:see also|see|cf\.?|e\.g\.,?|i\.e\.,?|ดูเพิ่มเติม|ดู|เช่น)\s+/i, '');
+            const m = p.match(CITATION_UNIT);
+            if (!m) return false;
+            const name = m[1].trim();
+            const hasComma = m[2] === ',';
+            const pages = (m[4] || '').trim();
+            if (!/^[\p{L}\p{M}\s.,'’&\-]+$/u.test(name)) return false;
+            if (name.split(/\s+/).length > 10) return false;
+            const first = name.split(/\s+/)[0].replace(/[.,]+$/, '').toLowerCase();
+            if (STOP_LATIN.has(first)) return false;
+            if (STOP_THAI.some(w => name.startsWith(w))) return false;
+            const isThai = /[\u0E00-\u0E7F]/.test(name);
+            const isLatin = /^[A-Z\u00C0-\u00DE]/.test(name);
+            if (!isThai && !isLatin) return false;
+            const strong = /et\s+al|&|\band\b|และ/i.test(name) || pages !== '';
+            return hasComma || strong;
+        }
+
+        function isAuthorYearCitation(inner) {
+            const parts = inner.split(/\s*;\s*/).filter(p => p.trim());
+            return parts.length > 0 && parts.every(isCitationUnit);
+        }
+
+        function referenceLineScore(line) {
+            const s = line.trim();
+            if (!s) return 0;
+            if (/(?:https?:\/\/|www\.)\S+/i.test(s) || /10\.\d{4,9}\//.test(s) || /\[[^\]]+\]\([^)]+\)/.test(s) || /\(\s*(?:(?:1[5-9]|20)\d{2}|2[3-6]\d{2})[a-z]?\s*\)/i.test(s) || /(?:retrieved|accessed|สืบค้น)/i.test(s) || /^\[\^?[^\]\s]+\]:?\s/.test(s)) return 1;
+            if (/^(?:[-*•▪◦]\s+|\d{1,3}[.)]\s+)/.test(s)) return 0.5;
+            return 0;
+        }
+
+        function removeAllReferencesAll(text) {
+            let cleaned = text;
+            
+            // ลบแท็ก HTML / XML ทั้งแบบคู่และเดี่ยว
+            cleaned = cleaned.replace(/<([a-zA-Z0-9_-]+)(?:\s+[^>]*?)?>[\s\S]*?<\/\1>/g, '');
+            cleaned = cleaned.replace(/<[^>]+>/g, '');
+
+            // 1. ลบสัญลักษณ์ผิดพลาด ()
+            cleaned = cleaned.replace(/\uFFFD+/g, '');
+
+            // 2. ตัดหัวข้อและรายการท้ายบทความอ้างอิง
+            const lines = cleaned.split('\n');
+            let cutIndex = -1;
+            for (let i = 0; i < lines.length; i++) {
+                if (REF_HEADING.test(lines[i])) {
+                    const tail = lines.slice(i + 1).filter(l => l.trim());
+                    const score = tail.reduce((sum, l) => sum + referenceLineScore(l), 0);
+                    if (tail.length === 0 || score / tail.length >= 0.6) {
+                        cutIndex = i;
+                        break;
+                    }
+                }
+            }
+            if (cutIndex !== -1) {
+                cleaned = lines.slice(0, cutIndex).join('\n');
+            }
+
+            // 3. บรรทัดนิยามเชิงอรรถและนิยามลิงก์
+            cleaned = cleaned.replace(/^[ \t]*\[\^[^\]\s]+\]:[ \t]*([^\n]*)$/gm, '');
+            cleaned = cleaned.replace(/^[ \t]*\[[^\]\n]+\]:[ \t]*((?:https?:\/\/|www\.)[^\n]*)$/gim, '');
+
+            // 4. ลิงก์ Markdown และ HTML
+            cleaned = cleaned.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1');
+            cleaned = cleaned.replace(/<a\s[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, '$2');
+
+            // 5. ป้ายอ้างอิง AI
+            cleaned = cleaned.replace(/\uE200[\s\S]*?\uE201/g, '');
+            cleaned = cleaned.replace(/【[^】\n]*(?:†|\d)[^】\n]*】/g, '');
+            cleaned = cleaned.replace(/\[\s*cite(?:_start|_end)?\s*(?::[^\]\n]*)?\]/gi, '');
+            cleaned = cleaned.replace(/\[\s*\d+\s*†[^\]\n]*\]/g, '');
+            cleaned = cleaned.replace(/(?:cite)?(?:turn\d+(?:search|news|view|image|product|file|forecast|finance)\d+)+/gi, '');
+
+            // 6. วงเล็บอ้างอิงตัวเลข และเชิงอรรถ [^...]
+            cleaned = cleaned.replace(/\[\s*\d+(?:\s*[-–—]\s*\d+)?(?:\s*[,;]\s*\d+(?:\s*[-–—]\s*\d+)?)*\s*\]/g, '');
+            cleaned = cleaned.replace(/\(\s*\d+(?:\s*,\s*\d+)*\s*\)/g, '');
+            cleaned = cleaned.replace(/\[\^[^\]\s]+\]/g, '');
+
+            // 7. วงเล็บโค้งครอบวงเล็บเหลี่ยม เช่น ([แหล่งอ้างอิง])
+            cleaned = cleaned.replace(/\([^)]*\[[^\]]*\][^)]*\)/g, '');
+
+            // 8. ป้ายระบุที่มา (ที่มา: ..., Source: ...)
+            const CLOSE = '[\\)\\]）]';
+            const THAI_FREE = 'ที่มา|แหล่งที่มา|แหล่งอ้างอิง|อ้างอิงจาก|อ้างอิง|เอกสารอ้างอิง';
+            const COLON_REQ = 'แหล่งข้อมูล|ข้อมูลจาก|ภาพจาก|ที่มาภาพ|source|sources|reference|references|ref|refs|cited in|citation|credit|credits';
+            const LABELED_INLINE = new RegExp('[\\(\\[（]\\s*(?:(?:' + THAI_FREE + ')(?:\\s*[:：]\\s*|\\s+|(?=' + CLOSE + '))|(?:' + COLON_REQ + ')(?:\\s*[:：]\\s*|(?=' + CLOSE + ')))[^()\\[\\]（）\\n]{0,300}' + CLOSE, 'gi');
+            cleaned = cleaned.replace(LABELED_INLINE, '');
+            const LABELED_LINE = new RegExp('^[ \\t]*[*_]{0,3}(?:' + THAI_FREE + '|' + COLON_REQ + ')[*_]{0,3}[ \\t]*[:：][*_]*[^\\n]*$', 'gim');
+            cleaned = cleaned.replace(LABELED_LINE, '');
+
+            // 9. อ้างอิงผู้แต่ง-ปี (Author-Year)
+            cleaned = cleaned.replace(/\(([^()\[\]\n]{3,250})\)|\[([^()\[\]\n]{3,250})\]|（([^（）()\[\]\n]{3,250})）/g, (m, a, b, c) => {
+                const inner = a || b || c;
+                if (isAuthorYearCitation(inner)) return '';
+                return m;
+            });
+
+            // 10. DOI, ISBN, PMID, ArXiv และ URL ต่างๆ
+            cleaned = cleaned.replace(/(^|[\s(\["“'])((?:https?:\/\/(?:dx\.)?doi\.org\/|doi\s*:?\s*)?10\.\d{4,9}\/[^\s"'<>()\[\]]*[^\s"'<>()\[\].,;:!?])/gi, '$1');
+            cleaned = cleaned.replace(/\b(?:arxiv\s*:\s*\d{4}\.\d{4,5}(?:v\d+)?|pmid\s*:?\s*\d{5,9}|pmcid\s*:?\s*PMC\d+|isbn(?:-1[03])?\s*:?\s*[\dXx][\dXx\- ]{8,15}[\dXx])/gi, '');
+            cleaned = cleaned.replace(/[\(\[（]\s*(?:https?:\/\/|www\.)[^\s()\[\]（）]+\s*[\)\]）]/gi, '');
+            cleaned = cleaned.replace(/[\(\[（]\s*(?:[a-z0-9][a-z0-9-]*\.)+(?:com|org|net|edu|gov|mil|int|info|io|ai|co|ac|go|or|in|th|uk|jp|cn|de|fr|au|ca|kr|tv|me|news|wiki|app|dev|biz|asia|pub|press|science)(?:\/[^\s()\[\]（）]*)?\s*[\)\]）]/gi, '');
+            cleaned = cleaned.replace(/^[ \t]*(?:[-*•▪]\s+|\d{1,3}[.)]\s+)?(?:https?:\/\/|www\.)\S+[ \t]*$/gim, '');
+            cleaned = cleaned.replace(/https?:\/\/[^\s]+/g, '');
+
+            // 11. เลขยก (Superscript) และป้ายต้องการอ้างอิง
+            cleaned = cleaned.replace(/([\u0E00-\u0E7F.,;:!?)\]”"'’])([⁰¹²³⁴⁵⁶⁷⁸⁹]+(?:[,⁻][⁰¹²³⁴⁵⁶⁷⁸⁹]+)*)/g, '$1');
+            cleaned = cleaned.replace(/\[\s*(?:citation needed|ต้องการอ้างอิง|ต้องการแหล่งอ้างอิง|ต้องการแหล่งที่มา|จำเป็นต้องมีการอ้างอิง|note\s*\d+|หมายเหตุ\s*\d+|fn\s*\d+)\s*\]/gi, '');
+
+            // 12. วงเล็บว่างเปล่าที่เหลืออยู่
+            let prev;
+            do {
+                prev = cleaned;
+                cleaned = cleaned.replace(/[\(\[（]\s*[\)\]）]/g, '');
+            } while (cleaned !== prev);
+
+            // 13. จัดระเบียบช่องว่างและวรรคตอน
+            cleaned = cleaned.replace(/\s+([.,;!?])/g, '$1');
+            cleaned = cleaned.replace(/[ \t]+/g, ' ');
+            cleaned = cleaned.split('\n').map(l => l.trim()).join('\n');
+            cleaned = cleaned.replace(/\n{3,}/g, '\n\n');
+
+            return cleaned.trim();
+        }
+
+        function processOutput() {
+            let text = inputArea.value;
+            const removeStr = customRemoveInput.value;
+            if (removeStr) {
+                const chars = removeStr.split(',').map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+                text = text.replace(new RegExp(`(${chars.join('|')})`, 'g'), '');
+            }
+            outputArea.value = text;
+            inputCount.innerText = `${inputArea.value.length} อักษร`;
+            outputCount.innerText = `${outputArea.value.length} อักษร`;
+            updateSearchHighlight();
+            pushState();
+        }
+
+        inputArea.addEventListener('input', () => { processOutput(); });
+        customRemoveInput.addEventListener('input', processOutput);
+
+        function applyTool(action) {
+            let text = inputArea.value;
+            const removeStr = customRemoveInput.value;
+            
+            if (removeStr) {
+                const chars = removeStr.split(',').map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+                text = text.replace(new RegExp(`(${chars.join('|')})`, 'g'), '');
+            }
+
+            switch(action) {
+                case 'removeAllSymbols': text = text.replace(/[^\p{L}\p{M}\p{N}\s]/gu, ''); break;
+                case 'removeSymbolsKeepBasic': text = text.replace(/[^\p{L}\p{M}\p{N}\s.,!?"'\-()]/gu, ''); break;
+                case 'removeNumbers': text = text.replace(/[0-9๐-๙]/g, ''); break;
+                case 'removeEnglish': text = text.replace(/[a-zA-Z]/g, ''); break;
+                
+                case 'toThaiNumbers':
+                    text = text.replace(/[0-9]/g, m => ({
+                        '0':'๐', '1':'๑', '2':'๒', '3':'๓', '4':'๔',
+                        '5':'๕', '6':'๖', '7':'๗', '8':'๘', '9':'๙'
+                    })[m]);
+                    break;
+                case 'toArabicNumbers':
+                    text = text.replace(/[๐-๙]/g, m => ({
+                        '๐':'0', '๑':'1', '๒':'2', '๓':'3', '๔':'4',
+                        '๕':'5', '๖':'6', '๗':'7', '๘':'8', '๙':'9'
+                    })[m]);
+                    break;
+
+                case 'upperCaseEng': text = text.toUpperCase(); break;
+                case 'lowerCaseEng': text = text.toLowerCase(); break;
+                case 'capitalizeEng': text = text.replace(/\b\w/g, c => c.toUpperCase()); break;
+                case 'removeSpaces': text = text.replace(/\s+/g, ''); break;
+                case 'removeNewlines': text = text.replace(/\n/g, ''); break;
+                case 'removeDuplicateSpaces': text = text.replace(/ {2,}/g, ' '); break;
+                case 'removeDuplicateLines': 
+                    text = text.split('\n').filter((item, i, allItems) => i === allItems.indexOf(item)).join('\n'); 
+                    break;
+                case 'extractNumbers': text = text.replace(/[^0-9๐-๙\n\s]/g, ''); break;
+                case 'extractThai': text = text.replace(/[^ก-๙\n\s]/g, ''); break;
+                case 'extractEnglish': text = text.replace(/[^a-zA-Z\n\s]/g, ''); break;
+                case 'reverseText': text = text.split('').reverse().join(''); break;
+                case 'removeLinks': text = text.replace(/https?:\/\/[^\s]+/g, ''); break;
+                case 'removeAIReferences': text = text.replace(/\]+\]/g, '').replace(/\[\d+\]/g, ''); break;
+                case 'removeReferencesAll': text = removeAllReferencesAll(text); break;
+                case 'convertNumbersToThaiText': text = convertNumberToTextEngine(text); break;
+                case 'convertToPlainText': text = convertToPlainTextEngine(text); break;
+            }
+
+            outputArea.value = text;
+            inputCount.innerText = `${inputArea.value.length} อักษร`;
+            outputCount.innerText = `${outputArea.value.length} อักษร`;
+            updateSearchHighlight();
+            pushState();
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            pushState();
+        });
+    </script>
+</body>
+</html>
